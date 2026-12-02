@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#8e153c">
+  <meta name="description" content="Diario de obra multiobra: industriales, trabajadores, tareas e incidencias">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Urcotex Obra">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="brand/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="brand/apple-touch-icon.png">
+  <title>Urcotex · Diario de Obra</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="globalLoader" class="loader hidden" role="status"><div class="spinner"></div><span id="loaderText">Cargando…</span></div>
+  <div id="toastContainer"></div>
+
+  <section id="authScreen" class="auth-screen hidden">
+    <div class="auth-hero">
+      <div class="auth-logo"><img src="brand/urcotex-logo.png" alt="Urcotex Inmobiliaria"></div>
+      <h1>Diario de Obra</h1>
+      <span class="auth-company">URCOTEX INMOBILIARIA</span>
+      <p>El parte diario de todas tus obras, siempre contigo.</p>
+    </div>
+    <div class="auth-card">
+      <h2 id="authModeTitle">Accede a tus obras</h2>
+      <div id="clerkSignIn" class="hidden"></div>
+      <form id="authForm" class="form hidden">
+        <div class="field"><label for="authUsername">Nombre de usuario</label><input type="text" id="authUsername" autocomplete="username" autocapitalize="none" spellcheck="false" required placeholder="Tu usuario"></div>
+        <div class="field"><label for="authPassword">Contraseña</label><input type="password" id="authPassword" autocomplete="current-password" required placeholder="Tu contraseña"></div>
+        <button class="primary-btn" type="submit" id="authSubmit">Entrar</button>
+      </form>
+      <div class="auth-switch" id="authSwitch"></div>
+      <div class="demo-access" id="demoAccess"></div>
+    </div>
+    <p class="auth-foot">Acceso privado · Los permisos dependen de tu perfil y obra</p>
+  </section>
+
+  <div id="appShell" class="hidden">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark"><img src="brand/urcotex-logo.png" alt="Urcotex Inmobiliaria"></div>
+        <div class="brand-copy"><h1 id="headerProject">Diario de obra</h1><small id="headerSubtitle">Parte diario</small></div>
+      </div>
+      <button class="avatar" id="userAvatar" aria-label="Cuenta y ajustes" title="Cuenta">?</button>
+    </header>
+
+    <div class="project-bar">
+      <label for="projectSwitcher">OBRA ACTUAL</label>
+      <div class="project-select-wrap"><select id="projectSwitcher" aria-label="Cambiar de obra"></select><span>⌄</span></div>
+    </div>
+
+    <main>
+      <section class="view" id="view-diary">
+        <div class="date-strip">
+          <button class="date-arrow" id="previousDay" aria-label="Día anterior">‹</button>
+          <div class="date-button"><strong id="selectedDateLabel"></strong><small id="diaryProjectName"></small><span class="today-pill hidden" id="todayPill">Hoy</span><input type="date" id="datePicker" aria-label="Seleccionar fecha"></div>
+          <button class="date-arrow" id="nextDay" aria-label="Día siguiente">›</button>
+        </div>
+        <div class="summary">
+          <div class="summary-card main"><span class="number" id="totalWorkers">0</span><span class="label">trabajadores<br>en obra</span></div>
+          <div class="summary-card"><span class="number" id="totalCompanies">0</span><span class="label">industriales</span></div>
+          <div class="summary-card"><span class="number" id="totalIncidents">0</span><span class="label">incidencias</span></div>
+        </div>
+        <div class="section-head"><h2>Trabajos del día</h2><span id="entryCountLabel"></span></div>
+        <div class="entries" id="entriesList"></div>
+      </section>
+
+      <section class="view hidden" id="view-history">
+        <div class="section-head"><div><h2>Historial</h2><span id="historyCount"></span></div><button class="excel-button" id="exportExcel">⇩ Excel</button></div>
+        <div class="history-tools"><input type="month" id="historyMonth" aria-label="Filtrar por mes"><input type="search" id="historySearch" placeholder="Buscar industrial o tarea…" aria-label="Buscar"></div>
+        <div class="history-list" id="historyList"></div>
+      </section>
+
+      <section class="view hidden" id="view-admin">
+        <div class="section-head"><div><h2>Gestión</h2><span>Jefe de obra · Administrador</span></div></div>
+        <div class="admin-grid">
+          <button class="admin-action" id="manageProjects"><span>▦</span><strong>Obras</strong><small id="adminProjectCount">0 obras</small></button>
+          <button class="admin-action" id="manageUsers"><span>♙</span><strong>Usuarios</strong><small id="adminUserCount">Gestionar accesos</small></button>
+        </div>
+        <div class="settings-group"><h3>Obras activas</h3><div class="settings-card" id="adminProjectsList"></div></div>
+      </section>
+
+      <section class="view hidden" id="view-settings">
+        <div class="section-head"><h2>Mi cuenta y ajustes</h2></div>
+        <div class="profile-card"><div class="profile-avatar" id="settingsAvatar">?</div><div><strong id="settingsName"></strong><span id="settingsUsername"></span><small id="settingsRole"></small></div></div>
+        <div class="settings-group"><h3>Obra actual</h3><div class="settings-card">
+          <button class="setting-row" id="manageCompanies"><span class="setting-icon">♟</span><span><strong>Industriales</strong><small id="companyCountLabel">Gestionar empresas de esta obra</small></span><span class="arrow">›</span></button>
+          <button class="setting-row" id="exportExcelSettings"><span class="setting-icon">▦</span><span><strong>Exportar diario a Excel</strong><small>Elegir obra y rango de fechas</small></span><span class="arrow">›</span></button>
+        </div></div>
+        <div class="settings-group"><h3>Aplicación</h3><div class="settings-card">
+          <button class="setting-row" id="installHelp"><span class="setting-icon">＋</span><span><strong>Instalar en el móvil</strong><small>Android y iPhone</small></span><span class="arrow">›</span></button>
+          <button class="setting-row" id="changePassword"><span class="setting-icon">⚿</span><span><strong>Cambiar contraseña</strong><small>Actualizar el acceso de tu cuenta</small></span><span class="arrow">›</span></button>
+          <button class="setting-row" id="resetDemo"><span class="setting-icon">↻</span><span><strong>Reiniciar datos de demostración</strong><small>Restaurar las obras y usuarios de ejemplo</small></span><span class="arrow">›</span></button>
+          <button class="setting-row" id="signOut"><span class="setting-icon">↪</span><span><strong>Cerrar sesión</strong><small id="modeLabel">Modo demostración</small></span><span class="arrow">›</span></button>
+        </div></div>
+        <p class="privacy-note" id="privacyNote"></p>
+        <p class="app-version" id="appVersion">URCOTEX · Diario de Obra · v1.3</p>
+      </section>
+    </main>
+
+    <button class="fab" id="addEntry"><b>+</b> Añadir parte</button>
+
+    <nav class="bottom-nav" aria-label="Navegación principal"><div class="nav-inner">
+      <button class="nav-btn active" data-view="diary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 5.5v14M8 7h8M8 11h6"/></svg>Diario</button>
+      <button class="nav-btn" data-view="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial</button>
+      <button class="nav-btn hidden" id="adminNav" data-view="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Gestión</button>
+      <button class="nav-btn" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6V3h4v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.6 1h.09v4H21a1.7 1.7 0 0 0-1.6 1z"/></svg>Ajustes</button>
+    </div></nav>
+  </div>
+
+  <div class="overlay hidden" id="modal" role="dialog" aria-modal="true"></div>
+  <div class="overlay hidden" id="submodal" role="dialog" aria-modal="true" style="z-index:60"></div>
+
+  <script src="config.js"></script>
+  <script src="vendor.js"></script>
+  <script src="vendor-clerk.js"></script>
+  <script src="vendor-xlsx.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

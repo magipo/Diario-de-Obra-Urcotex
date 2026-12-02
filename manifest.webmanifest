@@ -1,0 +1,32 @@
+{
+  "name": "Urcotex · Diario de Obra",
+  "short_name": "Urcotex Obra",
+  "description": "Diario de obra de Urcotex Inmobiliaria: partes, industriales, trabajadores e incidencias",
+  "lang": "es",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f5f6",
+  "theme_color": "#8e153c",
+  "icons": [
+    {
+      "src": "brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "brand/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
