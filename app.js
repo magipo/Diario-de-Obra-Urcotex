@@ -500,6 +500,8 @@ function renderDiary() {
           <p>${esc(team.tasks)}</p>
           ${team.incidents?.trim() ? `<span class="tag incident">⚠ ${esc(team.incidents)}</span>` : ''}
         </div>`).join('')}</div>
+        <div class="entry-documents">${documentButtons(entry.attachments)}</div>
+        ${(entry.transports || []).map(t => `<div class="transport-summary"><strong>${t.type === 'return' ? '↩ Devolución' : '🚚 Entrega'}</strong><p>${esc(t.description)}</p>${documentButtons(t.attachments)}</div>`).join('')}
         <small class="audit">Registrado por ${esc(creatorName(entry))}</small>
       </div></div>
       <div class="card-actions"><button data-entry-edit="${entry.id}">Editar</button><button data-entry-duplicate="${entry.id}">Duplicar</button><button class="delete" data-entry-delete="${entry.id}">Eliminar</button></div>
@@ -551,6 +553,103 @@ function renderTeamEditors(teams) {
   updateTeamTotals();
 }
 
+/* Documentación del industrial y movimientos de transporte. */
+const FILE_TYPES = ['image/jpeg','image/png','image/webp','application/pdf'];
+function documentButtons(files) {
+  return (files || []).map(file => `<button type="button" class="doc-open" data-document="${esc(file.id)}">📎 ${esc(file.name)}</button>`).join('');
+}
+function entryDocuments(entry) {
+  return [...(entry.attachments || []), ...(entry.transports || []).flatMap(t => t.attachments || [])];
+}
+async function openDocument(file) {
+  try {
+    let blob;
+    if (CLOUD) {
+      const {data,error} = await supabase.storage.from('work-documents').download(file.path);
+      if (error) throw error;
+      blob = data;
+    } else {
+      if (!/^data:(image\/(jpeg|png|webp)|application\/pdf);base64,/.test(file.data || '')) throw new Error('Documento no disponible');
+      blob = await (await fetch(file.data)).blob();
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = file.name; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch(error) { toast(error.message || 'No se pudo abrir el documento', true); }
+}
+function setupDocumentsEditor(entry) {
+  const attachments = structuredClone(entry.attachments || []);
+  const transports = structuredClone(entry.transports || []);
+  const pending = new Map();
+  let reading = false;
+  const host = $('#documentsEditor');
+  function fileEditor(files, key) {
+    return `<div class="document-list">${files.map(f => `<div class="document-row"><span>📎 ${esc(f.name)}</span><button type="button" data-remove-file="${esc(f.id)}" data-owner="${esc(key)}">Quitar</button></div>`).join('')}</div>
+      <label class="file-picker">+ Adjuntar fotos o PDF<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple data-files="${esc(key)}"></label>
+      <label class="file-picker">📷 Hacer foto<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" data-files="${esc(key)}"></label>`;
+  }
+  function render() {
+    host.innerHTML = `<section class="docs-section"><h3>Albaranes / partes de trabajo</h3><p class="optional">Varias fotos o PDF · máximo 10 MB por archivo. En demo: 1 MB por archivo y 2 MB en este parte. Las fotos deben ser JPG, PNG o WebP.</p>${fileEditor(attachments,'main')}</section>
+      <section class="docs-section"><h3>Transporte de material</h3><p class="optional">Añade cada entrega o devolución, con descripción del material o albarán.</p>
+      ${transports.map((t,i) => `<div class="transport-card" data-transport="${t.id}"><strong>Movimiento ${i+1}</strong><button type="button" data-remove-transport="${t.id}">Eliminar movimiento</button>
+      <div class="field"><label>Tipo de movimiento<select data-transport-type="${t.id}"><option value="delivery" ${t.type==='delivery'?'selected':''}>Entrega en obra</option><option value="return" ${t.type==='return'?'selected':''}>Devolución de material</option></select></label></div>
+      <div class="field"><label>Material y observaciones<textarea data-transport-description="${t.id}" maxlength="4000" placeholder="Ej.: Entrega de 30 sacos de cemento; devolución de 4 palets.">${esc(t.description)}</textarea></label></div>${fileEditor(t.attachments,t.id)}</div>`).join('')}
+      <button type="button" class="add-team-btn" id="addTransport">+ Añadir entrega o devolución</button></section>`;
+  }
+  const owner = key => key === 'main' ? attachments : transports.find(t => t.id===key)?.attachments;
+  host.addEventListener('input', e => {
+    const t = transports.find(t => t.id === (e.target.dataset.transportType || e.target.dataset.transportDescription));
+    if (t) { if(e.target.dataset.transportType) t.type=e.target.value; else t.description=e.target.value; }
+  });
+  host.addEventListener('click', e => {
+    if(e.target.closest('#addTransport')) { if(transports.length>=20) return toast('Máximo 20 movimientos por parte',true); transports.push({id:uid('transport'),type:'delivery',description:'',attachments:[]}); render(); }
+    const remove = e.target.closest('[data-remove-file]');
+    if(remove) { const list=owner(remove.dataset.owner); const i=list.findIndex(f=>f.id===remove.dataset.removeFile); if(i>=0) list.splice(i,1); pending.delete(remove.dataset.removeFile); render(); }
+    const movement=e.target.closest('[data-remove-transport]');
+    if(movement) { const i=transports.findIndex(t=>t.id===movement.dataset.removeTransport); transports[i]?.attachments.forEach(f=>pending.delete(f.id)); transports.splice(i,1); render(); }
+  });
+  host.addEventListener('change', async e => {
+    if(!e.target.matches('[data-files]')) return;
+    if(reading) return;
+    reading=true;
+    try {
+      const list=owner(e.target.dataset.files);
+      for(const file of e.target.files) {
+        if(!FILE_TYPES.includes(file.type)) throw new Error('Solo se admiten JPG, PNG, WebP y PDF. Convierte las fotos HEIC antes de adjuntarlas.');
+        if(file.size>(CLOUD?10:1)*1024*1024) throw new Error(CLOUD?'Máximo 10 MB por archivo':'En demo, máximo 1 MB por archivo');
+        if(list.length>=10) throw new Error('Máximo 10 archivos por apartado');
+        const total=[...attachments,...transports.flatMap(t=>t.attachments)].reduce((n,f)=>n+(f.size||0),0);
+        if(!CLOUD && total+file.size>2*1024*1024) throw new Error('Límite de demostración: 2 MB por parte');
+        const meta={id:uid('doc'),name:file.name,type:file.type,size:file.size};
+        if(CLOUD) pending.set(meta.id,file);
+        else meta.data=await new Promise((resolve,reject)=>{ const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('No se pudo leer el archivo'));r.readAsDataURL(file); });
+        list.push(meta);
+      }
+    } catch(error) { toast(error.message,true); }
+    finally { reading=false;render(); }
+  });
+  render();
+  return {
+    validate() {
+      if(reading) throw new Error('Espera a que termine de cargarse la foto');
+      for(const t of transports) if(!t.description.trim() && !t.attachments.length) throw new Error('Cada transporte necesita una descripción del material o un albarán');
+    },
+    async save() {
+      for(const meta of [...attachments,...transports.flatMap(t=>t.attachments)]) {
+        const file=pending.get(meta.id);
+        if(!file) continue;
+        const ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','application/pdf':'pdf'}[meta.type];
+        const path=`${entry.project_id || currentProjectId}/${profile.id}/${crypto.randomUUID()}.${ext}`;
+        const {error}=await supabase.storage.from('work-documents').upload(path,file,{contentType:meta.type,upsert:false});
+        if(error) throw new Error(`No se pudo subir ${meta.name}: ${error.message}`);
+        meta.path=path; pending.delete(meta.id);
+      }
+      return {attachments,transports};
+    }
+  };
+}
+
 function openEntryForm(id = null, date = selectedDate, draft = null) {
   if (!currentProjectId) { toast('Primero debes seleccionar o crear una obra', true); return; }
   const existing = id ? entries.find(e => e.id === id) : null;
@@ -579,11 +678,13 @@ function openEntryForm(id = null, date = selectedDate, draft = null) {
       </div>
       <div id="teamsList" class="teams-list"></div>
       <button class="add-team-btn" type="button" id="addTeam">+ Añadir otro equipo de trabajo</button>
+      <div id="documentsEditor"></div>
       ${!existing ? '<label class="check-label"><input type="checkbox" id="addAnother"> Guardar y añadir otro parte del mismo día</label>' : ''}
       <button class="primary-btn" type="submit" id="saveEntry">${existing ? 'Guardar cambios' : 'Guardar parte'}</button>
     </form>`);
 
   renderTeamEditors(initialTeams);
+  const documentsEditor = setupDocumentsEditor(entry);
 
   async function syncTeamCount(desired) {
     let teams = readTeamsFromForm();
@@ -680,8 +781,10 @@ function openEntryForm(id = null, date = selectedDate, draft = null) {
       updated_at:new Date().toISOString(),
       updated_by:profile.id
     };
+    try { documentsEditor.validate(); } catch(error) { return toast(error.message,true); }
     setBusy(true,'Guardando parte…');
     try {
+      Object.assign(payload, await documentsEditor.save());
       if (CLOUD) {
         if (existing) {
           const { error } = await supabase.from('daily_entries').update(payload).eq('id',existing.id);
@@ -1033,6 +1136,17 @@ function exportExcel(projectId,from,to) {
       });
     });
   });
+  const transportRows = list.flatMap(e => (e.transports || []).map(t => ({
+    Fecha:e.work_date, Obra:projects.find(p=>p.id===e.project_id)?.name || '',
+    Industrial:entryCompany(e), Movimiento:t.type==='return'?'Devolución':'Entrega',
+    Material:t.description || '', Documentos:(t.attachments || []).map(f=>f.name).join('; ')
+  })));
+  const documentRows = list.flatMap(e => entryDocuments(e).map(f => ({
+    Fecha:e.work_date, Obra:projects.find(p=>p.id===e.project_id)?.name || '',
+    Industrial:entryCompany(e), Archivo:f.name,
+    Apartado:(e.attachments || []).some(a=>a.id===f.id)?'Parte de trabajo':'Transporte',
+    'Consulta':'Disponible en la app con acceso autorizado'
+  })));
   const dailyMap = new Map();
   list.forEach(e => {
     const key = `${e.project_id}|${e.work_date}`;
@@ -1066,6 +1180,8 @@ function exportExcel(projectId,from,to) {
   addSheet('Partes',rows,[12,28,12,28,20,18,16,18,65,48,22,20]);
   addSheet('Resumen diario',daily,[12,30,13,14,10,12]);
   addSheet('Por industrial',byCompany,[28,28,20,16,10,25,12]);
+  addSheet('Transporte',transportRows.length?transportRows:[{Información:'Sin movimientos en este periodo'}],[12,30,28,16,70,50]);
+  addSheet('Documentos',documentRows.length?documentRows:[{Información:'Sin documentos en este periodo'}],[12,30,28,45,22,50]);
   const selectedName = projectId === 'all' ? 'Todas_las_obras' : (projects.find(p => p.id === projectId)?.name || 'Obra');
   const filename = `Diario_${selectedName}_${from}_a_${to}`.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,130) + '.xlsx';
   try { XLSX.writeFile(wb,filename); closeModal(); toast('Excel descargado'); }
@@ -1123,10 +1239,12 @@ if ($('#resetDemo')) $('#resetDemo').onclick = async () => {
 };
 
 $('#entriesList').addEventListener('click', async event => {
+  const doc = event.target.closest('[data-document]');
+  if(doc) { const file = entries.flatMap(entryDocuments).find(f => f.id === doc.dataset.document); if(file) await openDocument(file); return; }
   const add = event.target.closest('[data-add-entry]'); if (add) return openEntryForm();
   const edit = event.target.closest('[data-entry-edit]'); if (edit) return openEntryForm(edit.dataset.entryEdit);
   const duplicate = event.target.closest('[data-entry-duplicate]');
-  if (duplicate) { const original = entries.find(e => e.id === duplicate.dataset.entryDuplicate); if (original) openEntryForm(null,original.work_date,{ ...original, id:null }); return; }
+  if (duplicate) { const original = entries.find(e => e.id === duplicate.dataset.entryDuplicate); if (original) openEntryForm(null,original.work_date,{ ...original, id:null, attachments:[], transports:[] }); return; }
   const del = event.target.closest('[data-entry-delete]');
   if (del) {
     const entry = entries.find(e => e.id === del.dataset.entryDelete); if (!entry) return;

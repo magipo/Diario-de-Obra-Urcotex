@@ -566,3 +566,16 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 
 .auth-retry { padding: 16px 4px 4px; text-align: center; }
 .auth-retry p { margin: 0 0 15px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+/* Documentos privados y transporte */
+.docs-section { margin:18px 0; padding:16px; background:#f8f5f6; border:1px solid #e8dce1; border-radius:14px; }
+.docs-section h3 { margin:0 0 10px; font-size:16px; }
+.file-picker { display:block; padding:12px; margin:8px 0; border:1px dashed #8e153c; border-radius:9px; color:#8e153c; font-size:13px; cursor:pointer; }
+.file-picker input { display:block; width:100%; margin-top:8px; font-size:12px; }
+.document-row { display:flex; align-items:center; gap:8px; justify-content:space-between; margin:8px 0; font-size:13px; }
+.document-row span { overflow-wrap:anywhere; min-width:0; }
+.document-row button, .transport-card > button { border:0; background:transparent; color:#8e153c; padding:9px; cursor:pointer; }
+.transport-card { border:1px solid #e3d7dc; background:white; padding:12px; border-radius:12px; margin:12px 0; }
+.transport-card > button { display:block; }
+.transport-summary { padding:10px; background:#f8f5f6; border-radius:9px; margin:8px 0; font-size:13px; overflow-wrap:anywhere; }
+.doc-open { display:block; max-width:100%; overflow-wrap:anywhere; text-align:left; color:#8e153c; background:#f5eaee; padding:10px; border:0; border-radius:8px; margin:6px 0; cursor:pointer; }

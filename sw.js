@@ -1,4 +1,4 @@
-const CACHE = 'diario-obra-urcotex-v9-username';
+const CACHE = 'diario-obra-urcotex-v10-documents';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js', './vendor.js', './vendor-xlsx.js',
   './vendor-clerk.js', './manifest.webmanifest', './brand/urcotex-logo.png', './brand/urcotex-logo-white.png',
