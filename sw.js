@@ -1,7 +1,7 @@
-const CACHE = 'diario-obra-urcotex-v10-documents';
+const CACHE = 'diario-obra-urcotex-v11-costs';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js', './vendor.js', './vendor-xlsx.js',
-  './vendor-clerk.js', './manifest.webmanifest', './brand/urcotex-logo.png', './brand/urcotex-logo-white.png',
+  './vendor-clerk.js', './costs.js', './manifest.webmanifest', './brand/urcotex-logo.png', './brand/urcotex-logo-white.png',
   './brand/favicon.png', './brand/apple-touch-icon.png', './brand/icon-192.png',
   './brand/icon-512.png', './brand/icon-maskable-512.png'
 ];
@@ -17,6 +17,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== location.origin) return;
+  if (url.pathname.includes('/ocr/')) return; // Recursos grandes bajo demanda, no datos de documentos.
   event.respondWith(
     fetch(event.request).then(response => {
       const copy = response.clone();

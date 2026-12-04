@@ -579,3 +579,17 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .transport-card > button { display:block; }
 .transport-summary { padding:10px; background:#f8f5f6; border-radius:9px; margin:8px 0; font-size:13px; overflow-wrap:anywhere; }
 .doc-open { display:block; max-width:100%; overflow-wrap:anywhere; text-align:left; color:#8e153c; background:#f5eaee; padding:10px; border:0; border-radius:8px; margin:6px 0; cursor:pointer; }
+
+/* Control de costes y OCR */
+.cost-actions { display:flex; flex-wrap:wrap; gap:8px; margin:14px 0; }
+.cost-actions button, .cost-team button, #view-costs button:not(.primary-btn), #noteForm button:not(.primary-btn), #privateForm button:not(.primary-btn) {border:1px solid #d9cbd1;background:#fff;color:#8e153c;padding:10px 12px;border-radius:9px;cursor:pointer;}
+.cost-note { display:flex; flex-direction:column; gap:6px; width:100%; text-align:left; margin:10px 0; padding:14px!important; }
+.cost-team { padding:12px;border-radius:10px;background:#f7f0f3;margin:10px 0; }
+.labor-row, .cost-line {padding:12px;border:1px solid #dfd2d8;border-radius:10px;margin:12px 0;background:#fff;}
+.cost-team label,.cost-line label,#privateForm label,#catalogForm label { display:block;font-size:13px;margin:9px 0; }
+.cost-team input,.cost-team select,.cost-line input,.cost-line select {width:100%;margin-top:5px;min-width:0;}
+.labor-row button {margin:5px 0;}
+.line-suggestion { font-size:12px;color:#8e153c; }
+#noteForm .docs-section {font-size:12px;} #noteForm .docs-section p {line-height:1.5;}
+.nav-inner {grid-template-columns:repeat(5,1fr);} .nav-btn {min-width:0;font-size:10px;}
+@media(max-width:400px){.nav-btn svg{width:21px;height:21px}.cost-actions button{font-size:12px}.cost-line .two-col{gap:8px}}

@@ -126,6 +126,7 @@ function entryTeams(entry) {
   const raw = Array.isArray(source) ? source : [];
   if (raw.length) {
     return raw.map((team, index) => ({
+      ...team,
       id: team.id || `team-${index + 1}`,
       name: String(team.name || `Equipo ${index + 1}`),
       workers: Math.max(0, Number(team.workers) || 0),
@@ -428,6 +429,7 @@ function seedDemo() {
   };
 }
 function showApp() {
+  if (typeof costLoadedProject !== 'undefined') { costLoadedProject=''; costPrivate=[];costCatalog=[];costNotes=[];costAvailable=false; }
   $('#authScreen').classList.add('hidden');
   $('#appShell').classList.remove('hidden');
   if (!currentProjectId && projects.length) currentProjectId = projects[0].id;
@@ -463,6 +465,7 @@ function switchView(view) {
   if (view === 'history') renderHistory();
   if (view === 'settings') renderSettings();
   if (view === 'admin') renderAdmin();
+  if (view === 'costs' && typeof renderCosts === 'function') renderCosts();
   window.scrollTo({ top:0, behavior:'instant' });
 }
 function renderDiary() {
@@ -526,6 +529,7 @@ function teamEditorTemplate(team, index, total) {
       </div>
       <div class="quick-workers">${[1,2,3,4,5,6,8,10].map(n => `<button type="button" data-team-workers="${index}" data-value="${n}">${n}</button>`).join('')}</div>
     </div>
+    ${typeof costTeamTemplate === 'function' ? costTeamTemplate(team) : ''}
     <div class="field"><label>Tareas de este equipo *</label><textarea class="team-tasks" required placeholder="Ej.: Montaje de cuadros eléctricos en planta 2.">${esc(team.tasks)}</textarea></div>
     <div class="field"><label>Incidencias del equipo <span class="optional">(opcional)</span></label><textarea class="team-incidents" style="min-height:72px" placeholder="Retrasos, falta de material, seguridad…">${esc(team.incidents)}</textarea></div>
   </div>`;
@@ -533,6 +537,7 @@ function teamEditorTemplate(team, index, total) {
 
 function readTeamsFromForm() {
   return $$('.team-card').map((card, index) => ({
+    ...(typeof readCostTeam === 'function' ? readCostTeam(card) : {}),
     id: card.dataset.teamId || uid('team'),
     name: card.querySelector('.team-name').value.trim() || `Equipo ${index + 1}`,
     workers: Number(card.querySelector('.team-workers').value || 0),
@@ -550,6 +555,7 @@ function updateTeamTotals() {
 
 function renderTeamEditors(teams) {
   $('#teamsList').innerHTML = teams.map((team, index) => teamEditorTemplate(team, index, teams.length)).join('');
+  $$('.team-card').forEach(card => { const count=card.querySelectorAll('.labor-row').length; if(count){card.querySelector('.team-workers').value=[...card.querySelectorAll('.labor-count')].reduce((n,i)=>n+Number(i.value||0),0);card.querySelector('.team-workers').readOnly=true;} });
   updateTeamTotals();
 }
 
@@ -650,7 +656,8 @@ function setupDocumentsEditor(entry) {
   };
 }
 
-function openEntryForm(id = null, date = selectedDate, draft = null) {
+async function openEntryForm(id = null, date = selectedDate, draft = null) {
+  if (typeof loadCosts === 'function') await loadCosts();
   if (!currentProjectId) { toast('Primero debes seleccionar o crear una obra', true); return; }
   const existing = id ? entries.find(e => e.id === id) : null;
   const entry = existing || draft || {
@@ -751,6 +758,7 @@ function openEntryForm(id = null, date = selectedDate, draft = null) {
     if (event.target.classList.contains('team-workers')) updateTeamTotals();
   });
 
+  $('#entryCompany').addEventListener('change', () => { if(typeof companyMode==='function' && costAvailable) $$('.team-card').forEach(card=>{const mode=card.querySelector('.team-mode');if(mode)mode.value=companyMode($('#entryCompany').value);}); });
   $('#quickCompany').onclick = () => openCompanyForm(null, true);
   $('#entryForm').onsubmit = async event => {
     event.preventDefault();
@@ -781,7 +789,7 @@ function openEntryForm(id = null, date = selectedDate, draft = null) {
       updated_at:new Date().toISOString(),
       updated_by:profile.id
     };
-    try { documentsEditor.validate(); } catch(error) { return toast(error.message,true); }
+    try { documentsEditor.validate(); if (typeof validateCostTeams === 'function') validateCostTeams(teams); } catch(error) { return toast(error.message,true); }
     setBusy(true,'Guardando parte…');
     try {
       Object.assign(payload, await documentsEditor.save());
@@ -1091,7 +1099,8 @@ function openPasswordForm() {
 }
 
 /* ------------------------------ Excel ------------------------------ */
-function openExportDialog() {
+async function openExportDialog() {
+  if (typeof loadCosts === 'function') await loadCosts();
   const end = selectedDate || todayISO();
   const d = parseISO(end); d.setDate(1);
   const start = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`;
@@ -1131,6 +1140,9 @@ function exportExcel(projectId,from,to) {
         'Trabajadores total empresa':entryWorkers(e),
         'Tareas realizadas':team.tasks || '',
         Incidencias:team.incidents || '',
+        'Código imputación':typeof costLabel === 'function' ? costLabel(team.code_id) : '',
+        Modalidad:team.mode || 'Histórico sin modalidad',
+        'Categorías y horas':(team.labor || []).map(l=>`${typeof costLabel === 'function' ? costLabel(l.category_id) : l.category_id}: ${l.count} personas${team.mode==='hours'?` × ${l.hours} h`:''}`).join('; '),
         'Registrado por':creatorName(e),
         'Fecha de registro':e.created_at ? new Date(e.created_at).toLocaleString('es-ES') : ''
       });
@@ -1222,7 +1234,7 @@ $('#addEntry').onclick = () => openEntryForm();
 $('#previousDay').onclick = () => shiftDate(-1);
 $('#nextDay').onclick = () => shiftDate(1);
 $('#datePicker').onchange = e => { if (e.target.value) { selectedDate = e.target.value; renderDiary(); } };
-$('#projectSwitcher').onchange = e => { currentProjectId = e.target.value; saveCurrentProject(); renderAll(); toast(`Obra: ${project()?.name || ''}`); };
+$('#projectSwitcher').onchange = e => { currentProjectId = e.target.value; saveCurrentProject(); renderAll(); if(currentView==='costs') renderCosts(); toast(`Obra: ${project()?.name || ''}`); };
 $('#historyMonth').onchange = renderHistory;
 $('#historySearch').oninput = renderHistory;
 $('#exportExcel').onclick = openExportDialog;
