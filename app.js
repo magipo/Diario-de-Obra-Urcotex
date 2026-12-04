@@ -456,6 +456,7 @@ function renderChrome() {
   $('#userAvatar').textContent = (profile?.full_name || profile?.username || '?').trim().charAt(0).toUpperCase();
 }
 function switchView(view) {
+  if(view==='costs') view='diary';
   if (view === 'admin' && !isAdmin()) view = 'diary';
   currentView = view;
   $$('.view').forEach(v => v.classList.add('hidden'));
@@ -516,7 +517,7 @@ function shiftDate(days) { const d = parseISO(selectedDate); d.setDate(d.getDate
 function teamEditorTemplate(team, index, total) {
   return `<div class="team-card" data-team-id="${esc(team.id)}">
     <div class="team-head">
-      <span class="team-badge">Equipo ${index + 1}</span>
+      <span class="team-badge">${team.work_kind==='administration'?'Administración':'Equipo '+(index+1)}</span>
       <input class="team-name" maxlength="60" value="${esc(team.name)}" aria-label="Nombre del equipo ${index + 1}" placeholder="Nombre del equipo">
       ${total > 1 ? `<button type="button" class="team-remove" data-team-remove="${index}" aria-label="Eliminar equipo ${index + 1}">×</button>` : ''}
     </div>
@@ -530,7 +531,7 @@ function teamEditorTemplate(team, index, total) {
       <div class="quick-workers">${[1,2,3,4,5,6,8,10].map(n => `<button type="button" data-team-workers="${index}" data-value="${n}">${n}</button>`).join('')}</div>
     </div>
     ${typeof costTeamTemplate === 'function' ? costTeamTemplate(team) : ''}
-    <div class="field"><label>Tareas de este equipo *</label><textarea class="team-tasks" required placeholder="Ej.: Montaje de cuadros eléctricos en planta 2.">${esc(team.tasks)}</textarea></div>
+    <div class="field"><label>${team.work_kind==='administration'?'Descripción del trabajo por administración':'Tareas de este equipo'} *</label><textarea class="team-tasks" required placeholder="Ej.: Montaje de cuadros eléctricos en planta 2.">${esc(team.tasks)}</textarea></div>
     <div class="field"><label>Incidencias del equipo <span class="optional">(opcional)</span></label><textarea class="team-incidents" style="min-height:72px" placeholder="Retrasos, falta de material, seguridad…">${esc(team.incidents)}</textarea></div>
   </div>`;
 }
@@ -550,13 +551,15 @@ function updateTeamTotals() {
   const teams = readTeamsFromForm();
   const workers = teams.reduce((sum, team) => sum + (Number.isFinite(team.workers) ? team.workers : 0), 0);
   $('#teamsTotalWorkers').textContent = workers;
-  $('#teamsTotalCount').textContent = `${teams.length} ${teams.length === 1 ? 'equipo' : 'equipos'}`;
+  const base=teams.filter(t=>t.work_kind!=='administration').length, extras=teams.length-base;
+  $('#teamsTotalCount').textContent = `${base} ${base===1?'equipo':'equipos'}${extras?' + '+extras+' administración':''}`;
 }
 
 function renderTeamEditors(teams) {
   $('#teamsList').innerHTML = teams.map((team, index) => teamEditorTemplate(team, index, teams.length)).join('');
-  $$('.team-card').forEach(card => { const count=card.querySelectorAll('.labor-row').length; if(count){card.querySelector('.team-workers').value=[...card.querySelectorAll('.labor-count')].reduce((n,i)=>n+Number(i.value||0),0);card.querySelector('.team-workers').readOnly=true;} });
+  $$('.team-card').forEach(card => { const count=[...card.querySelectorAll('.labor-count')].reduce((n,i)=>n+Number(i.value||0),0); if(count>0){card.querySelector('.team-workers').value=count;card.querySelector('.team-workers').readOnly=true;} });
   updateTeamTotals();
+  if($('#teamCountInput'))$('#teamCountInput').value=readTeamsFromForm().filter(t=>t.work_kind!=='administration').length;
 }
 
 /* Documentación del industrial y movimientos de transporte. */
@@ -679,12 +682,13 @@ async function openEntryForm(id = null, date = selectedDate, draft = null) {
         <span>Número de equipos de trabajo</span>
         <div class="team-stepper">
           <button type="button" id="teamCountMinus" aria-label="Reducir número de equipos">−</button>
-          <input type="number" id="teamCountInput" min="1" max="20" step="1" inputmode="numeric" value="${initialTeams.length}" aria-label="Número de equipos">
+          <input type="number" id="teamCountInput" min="0" max="20" step="1" inputmode="numeric" value="${initialTeams.filter(t=>t.work_kind!=='administration').length}" aria-label="Número de equipos">
           <button type="button" id="teamCountPlus" aria-label="Aumentar número de equipos">+</button>
         </div>
       </div>
       <div id="teamsList" class="teams-list"></div>
       <button class="add-team-btn" type="button" id="addTeam">+ Añadir otro equipo de trabajo</button>
+      <button class="add-team-btn administration-add" type="button" id="addAdministration">+ Añadir trabajo por administración</button>
       <div id="documentsEditor"></div>
       ${!existing ? '<label class="check-label"><input type="checkbox" id="addAnother"> Guardar y añadir otro parte del mismo día</label>' : ''}
       <button class="primary-btn" type="submit" id="saveEntry">${existing ? 'Guardar cambios' : 'Guardar parte'}</button>
@@ -694,8 +698,10 @@ async function openEntryForm(id = null, date = selectedDate, draft = null) {
   const documentsEditor = setupDocumentsEditor(entry);
 
   async function syncTeamCount(desired) {
-    let teams = readTeamsFromForm();
-    const count = Math.max(1, Math.min(20, Number(desired) || 1));
+    const all=readTeamsFromForm();const extras=all.filter(t=>t.work_kind==='administration');
+    let teams = all.filter(t=>t.work_kind!=='administration');
+    const count = Math.max(0, Math.min(20, Number(desired) || 0));
+    if(count===0&&!extras.length){$('#teamCountInput').value=teams.length;return toast('Añade primero un trabajo por administración para dejar cero equipos de contrato',true);}
     if (count < teams.length) {
       const removedWithWork = teams.slice(count).some(team => team.tasks || team.incidents);
       if (removedWithWork) {
@@ -711,35 +717,42 @@ async function openEntryForm(id = null, date = selectedDate, draft = null) {
       teams.push({ id:uid('team'), name:`Equipo ${teams.length + 1}`, workers:1, tasks:'', incidents:'' });
     }
     if (teams.length > count) teams = teams.slice(0, count);
-    renderTeamEditors(teams);
+    renderTeamEditors([...teams,...extras]);
     $('#teamCountInput').value = teams.length;
   }
 
-  $('#teamCountMinus').onclick = () => syncTeamCount(Math.max(1, readTeamsFromForm().length - 1));
-  $('#teamCountPlus').onclick = () => syncTeamCount(Math.min(20, readTeamsFromForm().length + 1));
+  $('#teamCountMinus').onclick = () => syncTeamCount(Math.max(0, readTeamsFromForm().filter(t=>t.work_kind!=='administration').length - 1));
+  $('#teamCountPlus').onclick = () => syncTeamCount(Math.min(20, readTeamsFromForm().filter(t=>t.work_kind!=='administration').length + 1));
   $('#teamCountInput').onchange = event => syncTeamCount(event.target.value);
-  $('#teamCountInput').onblur = event => { event.target.value = readTeamsFromForm().length; };
+  $('#teamCountInput').onblur = event => { event.target.value = readTeamsFromForm().filter(t=>t.work_kind!=='administration').length; };
 
   $('#addTeam').onclick = () => {
     const teams = readTeamsFromForm();
-    if (teams.length >= 20) return toast('Máximo 20 equipos por parte', true);
+    if (teams.filter(t=>t.work_kind!=='administration').length >= 20) return toast('Máximo 20 equipos de contrato por parte', true);
     teams.push({ id:uid('team'), name:`Equipo ${teams.length + 1}`, workers:1, tasks:'', incidents:'' });
     renderTeamEditors(teams);
-    $('#teamCountInput').value = teams.length;
+    $('#teamCountInput').value = teams.filter(t=>t.work_kind!=='administration').length;
     const cards = $$('.team-card');
     const last = cards[cards.length - 1];
     last?.querySelector('.team-tasks')?.focus();
     last?.scrollIntoView({ block:'nearest', behavior:'smooth' });
   };
 
+  $('#addAdministration').onclick=()=>{
+    if(!costAvailable)return toast('El jefe debe actualizar la base de datos antes de registrar administración',true);
+    const teams=readTeamsFromForm();if(teams.filter(t=>t.work_kind==='administration').length>=20)return toast('Máximo 20 trabajos por administración',true);
+    teams.push({id:uid('team'),name:'Administración '+(teams.filter(t=>t.work_kind==='administration').length+1),work_kind:'administration',mode:'hours',exception:'Trabajo extra por administración',workers:0,tasks:'',incidents:'',labor:[]});
+    renderTeamEditors(teams);$$('.team-card').at(-1)?.scrollIntoView({block:'start',behavior:'smooth'});
+  };
+
   $('#teamsList').addEventListener('click', event => {
     const remove = event.target.closest('[data-team-remove]');
     if (remove) {
       const teams = readTeamsFromForm();
-      if (teams.length <= 1) return;
+      if(teams.length<=1)return toast('Debe quedar al menos un equipo o trabajo por administración',true);
       teams.splice(Number(remove.dataset.teamRemove), 1);
       renderTeamEditors(teams);
-      $('#teamCountInput').value = teams.length;
+      $('#teamCountInput').value = teams.filter(t=>t.work_kind!=='administration').length;
       return;
     }
     const minus = event.target.closest('[data-team-minus]');
@@ -749,6 +762,7 @@ async function openEntryForm(id = null, date = selectedDate, draft = null) {
     if (!control) return;
     const card = control.closest('.team-card');
     const input = card.querySelector('.team-workers');
+    if(input.readOnly)return toast('Modifica el número de personas en las categorías del equipo');
     if (quick) input.value = Number(quick.dataset.value);
     else input.value = Math[minus ? 'max' : 'min'](minus ? 0 : 999, Number(input.value || 0) + (minus ? -1 : 1));
     updateTeamTotals();
@@ -758,7 +772,7 @@ async function openEntryForm(id = null, date = selectedDate, draft = null) {
     if (event.target.classList.contains('team-workers')) updateTeamTotals();
   });
 
-  $('#entryCompany').addEventListener('change', () => { if(typeof companyMode==='function' && costAvailable) $$('.team-card').forEach(card=>{const mode=card.querySelector('.team-mode');if(mode)mode.value=companyMode($('#entryCompany').value);}); });
+  $('#entryCompany').addEventListener('change', () => { if(typeof companyMode==='function' && costAvailable){const teams=readTeamsFromForm().map(t=>{if(t.work_kind!=='administration')t.mode=companyMode($('#entryCompany').value);return t;});renderTeamEditors(teams);} });
   $('#quickCompany').onclick = () => openCompanyForm(null, true);
   $('#entryForm').onsubmit = async event => {
     event.preventDefault();
@@ -789,7 +803,7 @@ async function openEntryForm(id = null, date = selectedDate, draft = null) {
       updated_at:new Date().toISOString(),
       updated_by:profile.id
     };
-    try { documentsEditor.validate(); if (typeof validateCostTeams === 'function') validateCostTeams(teams); } catch(error) { return toast(error.message,true); }
+    try { documentsEditor.validate(); if (typeof validateCostTeams === 'function') validateCostTeams(teams,existing,$('#entryCompany').value); } catch(error) { return toast(error.message,true); }
     setBusy(true,'Guardando parte…');
     try {
       Object.assign(payload, await documentsEditor.save());
@@ -817,7 +831,8 @@ async function openEntryForm(id = null, date = selectedDate, draft = null) {
   };
 }
 
-function openCompanyForm(id = null, fromEntry = false) {
+async function openCompanyForm(id = null, fromEntry = false) {
+  if(typeof loadCosts==='function') await loadCosts();
   const existing = id ? company(id) : null;
   const data = existing || { name:'', trade:'', contact:'', phone:'', color:COLORS[companies.length % COLORS.length] };
   const nested = fromEntry || !$('#modal').classList.contains('hidden');
@@ -826,15 +841,23 @@ function openCompanyForm(id = null, fromEntry = false) {
       <div class="field"><label for="companyName">Nombre de la empresa *</label><input id="companyName" required maxlength="100" value="${esc(data.name)}" placeholder="Ej. Instalaciones García S.L."></div>
       <div class="field"><label for="companyTrade">Oficio o especialidad</label><input id="companyTrade" maxlength="90" value="${esc(data.trade)}" placeholder="Electricidad, estructura, fontanería…"></div>
       <div class="two-col"><div class="field"><label for="companyContact">Responsable</label><input id="companyContact" value="${esc(data.contact)}"></div><div class="field"><label for="companyPhone">Teléfono</label><input id="companyPhone" type="tel" value="${esc(data.phone)}"></div></div>
+      ${isAdmin()&&costAvailable?`<div class="field"><label for="companyContract">Modalidad del contrato *</label><select id="companyContract" required><option value="">Selecciona modalidad</option><option value="hours" ${companyMode(id)==='hours'?'selected':''}>Por horas</option><option value="closed" ${companyMode(id)==='closed'?'selected':''}>Presupuesto cerrado</option></select><small>Solo el jefe define el contrato. Los trabajos extra por administración se registran dentro del parte.</small></div>`:!isAdmin()?'<small class="optional">Puedes dar de alta la empresa. El jefe definirá su modalidad de contrato desde Gestión.</small>':'<small>Actualiza la base de datos para configurar contratos.</small>'}
+      ${isAdmin()&&costAvailable?'<div id="companyRatesEditor"></div><div id="companyHoursExport"></div>':''}
+      ${isAdmin()?'<div id="companyBudgetsEditor"></div>':''}
       <div class="field"><span class="field-label">Color</span><div class="quick-workers" id="colorPicker">${COLORS.map(color => `<button type="button" data-color="${color}" style="height:38px;background:${color};border:3px solid ${data.color === color ? '#8e153c' : 'white'};box-shadow:0 0 0 1px #ddd3d8"></button>`).join('')}</div><input type="hidden" id="companyColor" value="${esc(data.color)}"></div>
       <button class="primary-btn" type="submit">${existing ? 'Guardar cambios' : 'Guardar industrial'}</button>
     </form>`, nested);
+  if(isAdmin())await setupCompanyBudgets(id);
+  const companyPricingEditor=typeof setupCompanyRates==='function'?setupCompanyRates(id):null;
+  if(isAdmin()&&costAvailable)setupCompanyHoursExport(id);
   $$('#colorPicker [data-color]').forEach(b => b.onclick = () => { $('#companyColor').value = b.dataset.color; $$('#colorPicker [data-color]').forEach(x => x.style.border = '3px solid white'); b.style.border = '3px solid #8e153c'; });
   $('#companyForm').onsubmit = async event => {
     event.preventDefault();
     const name = $('#companyName').value.trim();
     if (!name) return;
     if (companies.some(c => c.project_id === currentProjectId && c.name.toLowerCase() === name.toLowerCase() && c.id !== id)) return toast('Ya existe ese industrial en esta obra',true);
+    const contractMode=$('#companyContract')?.value;
+    let pricing={start:null,rates:[]};try{if(companyPricingEditor)pricing=companyPricingEditor.read();}catch(error){return toast(error.message,true);}
     const payload = { project_id:currentProjectId, name, trade:$('#companyTrade').value.trim(), contact:$('#companyContact').value.trim(), phone:$('#companyPhone').value.trim(), color:COLORS.includes($('#companyColor').value) ? $('#companyColor').value : COLORS[0], active:true, updated_at:new Date().toISOString() };
     setBusy(true,'Guardando industrial…');
     try {
@@ -848,15 +871,17 @@ function openCompanyForm(id = null, fromEntry = false) {
         else { newId = uid('company'); companies.push({ id:newId, ...payload, created_by:profile.id, created_at:new Date().toISOString() }); }
         saveDemoDB();
       }
+      let contractError='';
+      if(isAdmin()&&contractMode){try{await saveCompanyContractAndRates(newId,contractMode,pricing);}catch(error){contractError=error.message;}}
       renderAll();
       if (fromEntry) {
         closeModal(true);
         const select = $('#entryCompany');
-        if (select) { const opt = document.createElement('option'); opt.value = newId; opt.textContent = name; select.appendChild(opt); select.value = newId; }
+        if (select) { const opt = document.createElement('option'); opt.value = newId; opt.textContent = name; select.appendChild(opt); select.value = newId; select.dispatchEvent(new Event('change')); }
       } else if (fromEntry) closeModal(true);
       else closeModal(nested);
       if (!fromEntry && nested && !$('#modal').classList.contains('hidden')) openCompanyManager();
-      toast(existing ? 'Industrial actualizado' : 'Industrial añadido');
+      toast(contractError?'Industrial guardado, pero no se han guardado el contrato y las tarifas: '+contractError:(existing ? 'Industrial actualizado' : 'Industrial añadido'),Boolean(contractError));
     } catch (error) { toast(error.message || 'No se pudo guardar',true); }
     finally { setBusy(false); }
   };
@@ -1055,9 +1080,10 @@ function openResetPassword(userId,username) {
 }
 
 /* ------------------------- Industriales y ajustes ------------------------- */
-function openCompanyManager() {
+async function openCompanyManager() {
+  if(typeof loadCosts==='function')await loadCosts();
   const list = companies.filter(c => c.project_id === currentProjectId).sort((a,b) => a.name.localeCompare(b.name,'es'));
-  openModal(`${sheetHeader('Industriales', project()?.name || '')}<div class="form"><button class="primary-btn" id="newCompany">+ Añadir industrial</button><div class="settings-card">${list.length ? list.map(c => `<div class="list-row"><span class="setting-icon" style="background:${esc(safeColor(c.color))};color:white">${esc(c.name.charAt(0).toUpperCase())}</span><span class="grow"><strong>${esc(c.name)}</strong><small>${esc([c.trade,c.contact,c.phone].filter(Boolean).join(' · ') || 'Sin datos adicionales')} · ${entries.filter(e => e.company_id === c.id).length} partes</small></span><button class="row-button" data-company-edit="${c.id}">✎</button>${isAdmin() ? `<button class="row-button danger" data-company-delete="${c.id}">×</button>` : ''}</div>`).join('') : '<div class="empty" style="border:0"><p>Añade los industriales que trabajan en esta obra.</p></div>'}</div></div>`);
+  openModal(`${sheetHeader('Industriales', project()?.name || '')}<div class="form"><button class="primary-btn" id="newCompany">+ Añadir industrial</button><div class="settings-card">${list.length ? list.map(c => `<div class="list-row"><span class="setting-icon" style="background:${esc(safeColor(c.color))};color:white">${esc(c.name.charAt(0).toUpperCase())}</span><span class="grow"><strong>${esc(c.name)}</strong><small>${esc([c.trade,c.contact,c.phone].filter(Boolean).join(' · ') || 'Sin datos adicionales')} · ${entries.filter(e => e.company_id === c.id).length} partes${costAvailable?' · '+(companyMode(c.id)==='hours'?'Por horas':companyMode(c.id)==='closed'?'Presupuesto cerrado':'Contrato pendiente del jefe'):''}</small></span><button class="row-button" data-company-edit="${c.id}">✎</button>${isAdmin() ? `<button class="row-button danger" data-company-delete="${c.id}">×</button>` : ''}</div>`).join('') : '<div class="empty" style="border:0"><p>Añade los industriales que trabajan en esta obra.</p></div>'}</div></div>`);
   $('#newCompany').onclick = () => openCompanyForm();
 }
 function renderSettings() {
@@ -1242,6 +1268,8 @@ $('#exportExcelSettings').onclick = openExportDialog;
 $('#manageProjects').onclick = openProjectsManager;
 $('#manageUsers').onclick = openUsersManager;
 $('#manageCompanies').onclick = openCompanyManager;
+$('#manageContractCompanies').onclick=()=>{if(isAdmin())openCompanyManager();};
+$('#manageCostCatalog').onclick=()=>costGuard(async()=>{if(!isAdmin())return;if(!await loadCosts())throw new Error('Actualiza primero la base de datos');openCostCatalog();});
 $('#installHelp').onclick = openInstallHelp;
 $('#changePassword').onclick = openPasswordForm;
 $('#signOut').onclick = signOut;
@@ -1391,3 +1419,5 @@ function resetDemoData() {
   location.reload();
 }
 window.resetDemoData = resetDemoData;
+
+$('#managePendingEntries').onclick=()=>costGuard(()=>openPendingImputations());

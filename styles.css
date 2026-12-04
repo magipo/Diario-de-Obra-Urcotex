@@ -591,5 +591,10 @@ input, select, textarea { min-width: 0; max-width: 100%; }
 .labor-row button {margin:5px 0;}
 .line-suggestion { font-size:12px;color:#8e153c; }
 #noteForm .docs-section {font-size:12px;} #noteForm .docs-section p {line-height:1.5;}
-.nav-inner {grid-template-columns:repeat(5,1fr);} .nav-btn {min-width:0;font-size:10px;}
+.nav-inner {grid-template-columns:repeat(4,1fr);} .nav-btn {min-width:0;font-size:10px;}
 @media(max-width:400px){.nav-btn svg{width:21px;height:21px}.cost-actions button{font-size:12px}.cost-line .two-col{gap:8px}}
+
+.administration-team{border:2px solid #8e153c;background:#fff5e9}.administration-add{border-color:#8e153c;background:#f2e5eb;color:#8e153c}.cost-team>strong{display:block;margin-bottom:12px;font-size:14px}.cost-team .labor-row{padding:9px}.cost-team .labor-row label{margin:5px 0}#importPreview{max-height:65vh;overflow:auto}
+.cost-team .labor-row{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.4fr);gap:6px 10px;align-items:start}.cost-team .labor-row .two-col{gap:6px}.cost-team .labor-row .remove-labor{grid-column:1/-1;justify-self:end;font-size:11px;padding:4px 8px}.cost-team .labor-row input,.cost-team .labor-row select{min-width:0;font-size:13px;padding:9px 6px}.cost-team .labor-row label{font-size:11px}
+
+.company-rate-row{display:grid;grid-template-columns:minmax(0,1fr) 125px;gap:12px;align-items:center;margin:12px 0}.company-rate-row label{font-weight:600;font-size:13px}.company-rate-row label small{display:block;font-size:10px;font-weight:400;color:var(--muted);margin-top:4px}.company-rate-row>div{display:flex;align-items:center;gap:6px}.company-rate-row input{min-width:0;text-align:right}#companyRatesEditor details{margin-top:14px;font-size:12px}#companyRatesEditor h3{font-size:16px}

@@ -75,12 +75,14 @@
         <div class="history-list" id="historyList"></div>
       </section>
 
-      <section class="view hidden" id="view-costs"></section>
 
       <section class="view hidden" id="view-admin">
         <div class="section-head"><div><h2>Gestión</h2><span>Jefe de obra · Administrador</span></div></div>
         <div class="admin-grid">
           <button class="admin-action" id="manageProjects"><span>▦</span><strong>Obras</strong><small id="adminProjectCount">0 obras</small></button>
+          <button class="admin-action" id="manageContractCompanies"><span>♟</span><strong>Industriales y contratos</strong><small>Por horas o presupuesto cerrado</small></button>
+          <button class="admin-action" id="managePendingEntries"><span>⌛</span><strong>Partes pendientes de imputar</strong><small>Todas las obras · asignar por equipo</small></button>
+          <button class="admin-action" id="manageCostCatalog"><span>▤</span><strong>Títulos de imputación</strong><small>Árbol por obra · alta manual</small></button>
           <button class="admin-action" id="manageUsers"><span>♙</span><strong>Usuarios</strong><small id="adminUserCount">Gestionar accesos</small></button>
         </div>
         <div class="settings-group"><h3>Obras activas</h3><div class="settings-card" id="adminProjectsList"></div></div>
@@ -100,7 +102,7 @@
           <button class="setting-row" id="signOut"><span class="setting-icon">↪</span><span><strong>Cerrar sesión</strong><small id="modeLabel">Modo demostración</small></span><span class="arrow">›</span></button>
         </div></div>
         <p class="privacy-note" id="privacyNote"></p>
-        <p class="app-version" id="appVersion">URCOTEX · Diario de Obra · v1.5</p>
+        <p class="app-version" id="appVersion">URCOTEX · Diario de Obra · v1.17</p>
       </section>
     </main>
 
@@ -109,7 +111,6 @@
     <nav class="bottom-nav" aria-label="Navegación principal"><div class="nav-inner">
       <button class="nav-btn active" data-view="diary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 5.5v14M8 7h8M8 11h6"/></svg>Diario</button>
       <button class="nav-btn" data-view="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Historial</button>
-      <button class="nav-btn" data-view="costs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5"/></svg>Albaranes</button>
       <button class="nav-btn hidden" id="adminNav" data-view="admin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>Gestión</button>
       <button class="nav-btn" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21h-4v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-4h.09A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.6V3h4v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.6 1h.09v4H21a1.7 1.7 0 0 0-1.6 1z"/></svg>Ajustes</button>
     </div></nav>
@@ -122,6 +123,7 @@
   <script src="vendor.js"></script>
   <script src="vendor-clerk.js"></script>
   <script src="vendor-xlsx.js"></script>
+  <script src="budgets.js"></script>
   <script src="costs.js"></script>
   <script src="app.js"></script>
 </body>
