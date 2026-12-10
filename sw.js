@@ -1,4 +1,4 @@
-const CACHE = 'diario-obra-urcotex-v33-own-company-catalogs';
+const CACHE = 'diario-obra-urcotex-v34-company-category-query-fix';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js', './vendor.js', './vendor-xlsx.js',
   './vendor-clerk.js', './costs.js', './budgets.js', './manifest.webmanifest', './brand/urcotex-logo.png', './brand/urcotex-logo-white.png',

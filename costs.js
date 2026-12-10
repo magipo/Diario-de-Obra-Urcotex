@@ -13,7 +13,7 @@ function costOptions(kind,id='',empty='Selecciona…') {
  return `<option value="">${empty}</option>`+rows.map(c=>{const group=kind==='code'&&!titleIsLeaf(c);return `<option value="${c.id}" ${id===c.id?'selected':''} ${group||c.active===false?'disabled':''}>${esc(c.label)}${c.data.description?' · '+esc(c.data.description):''}${group?' (agrupación · no imputable)':''}${c.active===false?' (inactivo)':''}</option>`;}).join('');
 }
 async function costFetch(table,order){
- const all=[];for(let offset=0;offset<100000;offset+=500){const {data,error}=await supabase.from(table).select('*').eq('project_id',currentProjectId).order(order).order('id').range(offset,offset+499);if(error)return {error};all.push(...data);if(data.length<500)return {data:all};}
+ const all=[];for(let offset=0;offset<100000;offset+=500){let query=supabase.from(table).select('*').eq('project_id',currentProjectId).order(order);query=table==='company_categories'?query.order('company_id').order('category_id'):query.order('id');const {data,error}=await query.range(offset,offset+499);if(error)return {error};all.push(...data);if(data.length<500)return {data:all};}
  return {error:new Error('Demasiados registros para el informe local; reduce el archivo histórico o utiliza un informe de servidor.')};
 }
 async function loadCosts(force=false) {
