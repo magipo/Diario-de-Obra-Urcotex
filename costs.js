@@ -1,15 +1,15 @@
 'use strict';
 /* Control de costes: los datos económicos nunca se consultan para encargados.
    OCR y coincidencias locales; no se utiliza un proveedor externo de IA. */
-let costCatalog=[], costPrivate=[], costNotes=[], costLoadedProject='', costAvailable=false;
+let companyCategories=[],costCatalog=[], costPrivate=[], costNotes=[], costLoadedProject='', costAvailable=false;
 const costId=()=>crypto.randomUUID();
 const DEFAULT_CATEGORIES=['Peón','Oficial','Operario de máquina','Gruista','Capataz','Encargado'];
 const euro=n=>new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);
 const costNum=v=>{const n=Number(String(v??'').trim().replace(',','.'));if(!Number.isFinite(n))throw new Error('Valor numérico incorrecto');return n;};
-const costLabel=id=>costCatalog.find(c=>c.id===id)?.label || id || 'Sin asignar';
+const costLabel=(id,companyId=null)=>companyCategories.find(c=>c.category_id===id&&c.company_id===(companyId||$('#entryCompany')?.value))?.label||costCatalog.find(c=>c.id===id)?.label || id || 'Sin asignar';
 const costData=()=>{const db=JSON.parse(localStorage.getItem('urcotex-costs-v1')||'{"catalog":[],"private":[],"notes":[]}');if(db.private.some(r=>r.kind==='rate'&&r.data.start)){db.rateArchive=db.rateArchive||[];const keep=new Map();for(const r of db.private.filter(r=>r.kind==='rate').sort((a,b)=>String(b.data.start||'').localeCompare(String(a.data.start||'')))){const key=[r.project_id,r.data.company_id,r.data.category_id].join('|');if(r.data.start&&!db.rateArchive.some(x=>x.id===r.id))db.rateArchive.push(JSON.parse(JSON.stringify(r)));if(!keep.has(key))keep.set(key,r);}db.private=db.private.filter(r=>r.kind!=='rate').concat([...keep.values()].map(r=>({...r,label:'Tarifa '+r.data.category_id,data:{company_id:r.data.company_id,category_id:r.data.category_id,price:r.data.price}})));localStorage.setItem('urcotex-costs-v1',JSON.stringify(db));}return db;};
 function costOptions(kind,id='',empty='Selecciona…') {
- const rows=costCatalog.filter(c=>c.kind===kind&&(c.active!==false||c.id===id)).sort(kind==='code'?titleCompare:(a,b)=>a.label.localeCompare(b.label,'es'));
+ const rows=(kind==='category'?industrialCategories($('#entryCompany')?.value,id):costCatalog.filter(c=>c.kind===kind&&(c.active!==false||c.id===id))).sort(kind==='code'?titleCompare:(a,b)=>a.label.localeCompare(b.label,'es'));
  return `<option value="">${empty}</option>`+rows.map(c=>{const group=kind==='code'&&!titleIsLeaf(c);return `<option value="${c.id}" ${id===c.id?'selected':''} ${group||c.active===false?'disabled':''}>${esc(c.label)}${c.data.description?' · '+esc(c.data.description):''}${group?' (agrupación · no imputable)':''}${c.active===false?' (inactivo)':''}</option>`;}).join('');
 }
 async function costFetch(table,order){
@@ -19,15 +19,18 @@ async function costFetch(table,order){
 async function loadCosts(force=false) {
  if(!currentProjectId)return false;
  if(!force&&costLoadedProject===currentProjectId&&costAvailable)return true;
- costCatalog=[];costPrivate=[];costNotes=[];costAvailable=false;
+ companyCategories=[];costCatalog=[];costPrivate=[];costNotes=[];costAvailable=false;
  const identity=profile?.id, requestedProject=currentProjectId;
  try {
   if(CLOUD){
-   const results=await Promise.all([costFetch('cost_catalog','label'),costFetch('delivery_notes','work_date'),isAdmin()?costFetch('cost_private','updated_at'):Promise.resolve({data:[]})]);
+   const results=await Promise.all([costFetch('company_categories','label'),costFetch('cost_catalog','label'),costFetch('delivery_notes','work_date'),isAdmin()?costFetch('cost_private','updated_at'):Promise.resolve({data:[]})]);
    for(const r of results)if(r.error)throw r.error;
    if(identity!==profile?.id||requestedProject!==currentProjectId)return false;
-   [costCatalog,costNotes,costPrivate]=results.map(r=>r.data||[]);
-  }else{const db=costData();let added=false;for(const label of DEFAULT_CATEGORIES){if(!db.catalog.some(c=>c.project_id===currentProjectId&&c.kind==='category'&&costNormalize(c.label)===costNormalize(label))){db.catalog.push({id:costId(),project_id:currentProjectId,kind:'category',label,active:true,data:{}});added=true;}}if(added)localStorage.setItem('urcotex-costs-v1',JSON.stringify(db));costCatalog=db.catalog.filter(c=>c.project_id===currentProjectId);costNotes=db.notes.filter(c=>c.project_id===currentProjectId);costPrivate=isAdmin()?db.private.filter(c=>c.project_id===currentProjectId):[];}
+   [companyCategories,costCatalog,costNotes,costPrivate]=results.map(r=>r.data||[]);
+  }else{const db=costData();let added=false;for(const label of DEFAULT_CATEGORIES){if(!db.catalog.some(c=>c.project_id===currentProjectId&&c.kind==='category'&&costNormalize(c.label)===costNormalize(label))){db.catalog.push({id:costId(),project_id:currentProjectId,kind:'category',label,active:true,data:{}});added=true;}}if(added)localStorage.setItem('urcotex-costs-v1',JSON.stringify(db));costCatalog=db.catalog.filter(c=>c.project_id===currentProjectId);costNotes=db.notes.filter(c=>c.project_id===currentProjectId);costPrivate=isAdmin()?db.private.filter(c=>c.project_id===currentProjectId):[];
+ db.companyCategories=db.companyCategories||[];db.initializedCompanies=db.initializedCompanies||[];
+ for(const c of companies.filter(c=>c.project_id===currentProjectId)){if(!db.initializedCompanies.includes(c.id)){for(const k of db.catalog.filter(k=>k.project_id===currentProjectId&&k.kind==='category'&&!k.data.company_id))db.companyCategories.push({company_id:c.id,category_id:k.id,project_id:currentProjectId,label:k.label,active:k.active!==false});db.initializedCompanies.push(c.id);}}
+ localStorage.setItem('urcotex-costs-v1',JSON.stringify(db));companyCategories=db.companyCategories.filter(c=>c.project_id===currentProjectId);}
   costLoadedProject=currentProjectId;costAvailable=true;return true;
  }catch(e){costLoadedProject='';console.warn('Control de costes no disponible:',e.message);return false;}
 }
@@ -47,7 +50,7 @@ function costTeamTemplate(team){
  const mode=admin?'hours':(team.mode&&team.mode!=='unconfigured'?team.mode:usual);
  const kind=admin?'administration':'contract';
  const showCategories=mode==='hours';
- const defaults=['Oficial','Peón'].map(name=>({category_id:costCatalog.find(c=>c.kind==='category'&&costNormalize(c.label)===costNormalize(name)&&c.active!==false)?.id,count:0,hours:0})).filter(r=>r.category_id);
+ const defaults=['Oficial','Peón'].map(name=>({category_id:industrialCategories($('#entryCompany')?.value).find(c=>costNormalize(c.label)===costNormalize(name))?.id,count:0,hours:0})).filter(r=>r.category_id);
  const rows=team.labor?.length?[...team.labor,...defaults.filter(d=>!team.labor.some(r=>r.category_id===d.category_id))]:defaults;
  return `<div class="cost-team ${admin?'administration-team':''}"><strong>${admin?'Trabajo extra por administración':mode==='hours'?'Contrato por horas':mode==='closed'?'Contrato a presupuesto cerrado':'Contrato pendiente de definir por el jefe'}</strong>
  <input type="hidden" class="team-kind" value="${kind}"><input type="hidden" class="team-mode" value="${mode}">
@@ -72,9 +75,9 @@ function validateCostTeams(teams,existing=null,companyId=null){
  for(const t of teams){
   const title=costCatalog.find(c=>c.id===t.code_id&&c.kind==='code');
   if(title&&!titleIsLeaf(title)&&!(existing&&existing.company_id===companyId&&existing.project_id===currentProjectId&&existing.teams?.some(old=>old.id===t.id&&old.code_id===t.code_id)))throw new Error(`${t.name}: selecciona un título final, sin subniveles`);
-  if(t.mode==='hours'&&!t.labor.length)throw new Error(`${t.name}: el trabajo por horas necesita código y categorías`);
+  if(t.mode==='hours'&&!t.labor.length)throw new Error(`${t.name}: introduce personas y horas por categoría`);
   if(t.work_kind==='administration'&&t.mode!=='hours')throw new Error('Los trabajos por administración se registran por horas');
-  for(const l of t.labor||[]){if(!l.category_id||!Number.isInteger(l.count)||l.count<0||l.count>999)throw new Error(`${t.name}: revisa categorías y personas`);if(t.mode==='hours'&&(!Number.isFinite(l.hours)||l.hours<=0||l.hours>24))throw new Error(`${t.name}: indica horas entre 0 y 24`);}
+  for(const l of t.labor||[]){if(!industrialCategories(companyId||$('#entryCompany').value).some(c=>c.id===l.category_id)&&!(existing&&existing.company_id===companyId&&existing.teams?.some(old=>old.id===t.id&&old.labor?.some(x=>x.category_id===l.category_id))))throw new Error(`${t.name}: categoría no disponible para este industrial`);if(!l.category_id||!Number.isInteger(l.count)||l.count<0||l.count>999)throw new Error(`${t.name}: revisa categorías y personas`);if(t.mode==='hours'&&(!Number.isFinite(l.hours)||l.hours<=0||l.hours>24))throw new Error(`${t.name}: indica horas entre 0 y 24`);}
  }
 }
 document.addEventListener('click',e=>{
@@ -98,7 +101,7 @@ async function renderCosts(){
  $('#exportNotes').onclick=()=>costGuard(()=>exportCostNotes());
  if(isAdmin()){$('#costCatalogButton').onclick=openCostCatalog;$('#costFinanceButton').onclick=()=>openCostFinance();$('#costReportButton').onclick=()=>costGuard(()=>openCostReport());}
 }
-function titleIsLeaf(c){return !costCatalog.some(x=>x.kind==='code'&&x.label.startsWith(c.label+'.'));}
+function titleIsLeaf(c){return !costCatalog.some(x=>x.kind==='code'&&x.active!==false&&x.label.startsWith(c.label+'.'));}
 function titleCompare(a,b){return a.label.localeCompare(b.label,'es',{numeric:true});}
 function validateTitle(label,description,id){
  if(!/^[1-9]\d*(\.[1-9]\d*)*$/.test(label))throw new Error('Usa niveles numéricos sin ceros iniciales: 1, 1.1, 1.1.1…');
@@ -110,7 +113,7 @@ function validateTitle(label,description,id){
 function openCostCatalog(){
  if(!isAdmin())return;
  const titles=costCatalog.filter(c=>c.kind==='code').sort(titleCompare);
- openModal(`${sheetHeader('Títulos de imputación',project()?.name||'Selecciona una obra')}<div class="form"><p>Alta exclusivamente manual: código y descripción. Ejemplo: 1 → 1.1 → 1.1.1. Solo se imputa a títulos finales, sin subniveles. Los títulos antiguos se conservan; no se renumeran automáticamente.</p><button class="primary-btn" id="newCatalog">+ Añadir título</button>${titles.map(c=>`<button class="cost-note" style="margin-left:${Math.min(c.label.split('.').length-1,6)*10}px" data-catalog="${c.id}"><strong>${esc(c.label)} · ${esc(c.data.description||'Sin descripción')}</strong><small>${titleIsLeaf(c)?'Título final':'Agrupación · no imputable'}${c.active===false?' · inactivo':''}${/^[1-9]\d*(\.[1-9]\d*)*$/.test(c.label)?'':' · código antiguo'}</small></button>`).join('')||'<p>No hay títulos. Empieza por 1.</p>'}</div>`);
+ openModal(`${sheetHeader('Títulos de imputación',project()?.name||'Selecciona una obra')}<div class="form"><p>Alta exclusivamente manual: código y descripción. Ejemplo: 1 → 1.1 → 1.1.1. Solo se imputa a títulos finales, sin subniveles. Editar permite renumerar una rama conservando sus referencias. Eliminar archiva las ramas utilizadas.</p><button class="primary-btn" id="newCatalog">+ Añadir título</button>${titles.map(c=>`<button class="cost-note" style="margin-left:${Math.min(c.label.split('.').length-1,6)*10}px" data-catalog="${c.id}"><strong>${esc(c.label)} · ${esc(c.data.description||'Sin descripción')}</strong><small>${titleIsLeaf(c)?'Título final':'Agrupación · no imputable'}${c.active===false?' · inactivo':''}${/^[1-9]\d*(\.[1-9]\d*)*$/.test(c.label)?'':' · código antiguo'}</small></button>`).join('')||'<p>No hay títulos. Empieza por 1.</p>'}</div>`);
  $('#newCatalog').onclick=()=>openCatalogForm();$$('[data-catalog]').forEach(b=>b.onclick=()=>openCatalogForm(costCatalog.find(c=>c.id===b.dataset.catalog)));
 }
 async function previewSeparateImport(file,kind){
@@ -139,12 +142,13 @@ async function previewSeparateImport(file,kind){
 
 function openCatalogForm(c={}){
  if(!isAdmin()||(c.kind&&c.kind!=='code'))return;
- openModal(`${sheetHeader(c.id?'Editar título':'Nuevo título')}<form class="form" id="catalogForm"><label>Código<input id="catLabel" required maxlength="200" value="${esc(c.label||'')}" placeholder="Ej.: 1.1.1" ${c.id?'readonly':''}></label>${c.id?'<small>El código existente no se renumera para preservar sus referencias.</small>':''}<label>Descripción<input id="catDescription" required maxlength="500" value="${esc(c.data?.description||'')}"></label><button class="primary-btn">Guardar título</button></form>`);
+ openModal(`${sheetHeader(c.id?'Editar título':'Nuevo título')}<form class="form" id="catalogForm"><label>Código<input id="catLabel" required maxlength="200" value="${esc(c.label||'')}" placeholder="Ej.: 1.1.1"></label>${c.id?'<small>Renumerar cambia también los subniveles y mantiene sus referencias. Retirar afecta a toda la rama.</small>':''}<label>Descripción<input id="catDescription" required maxlength="500" value="${esc(c.data?.description||'')}"></label><button class="primary-btn">Guardar título</button>${c.id?'<button type="button" class="danger" id="removeTitle">Eliminar / archivar título y subniveles</button>':''}</form>`);
  $('#catalogForm').onsubmit=e=>{e.preventDefault();costGuard(async()=>{
  const label=$('#catLabel').value.trim(),description=$('#catDescription').value.trim();
- if(!c.id)validateTitle(label,description);else if(!description)throw new Error('Indica la descripción');
- await costSave('cost_catalog',{id:c.id,kind:'code',label,active:c.active!==false,data:{...(c.data||{}),description}});openCostCatalog();toast('Título guardado');
+ if(!description)throw new Error('Indica la descripción');
+ await manageTitle(c.id||null,label,description,'save');openCostCatalog();toast('Título guardado');
  });};
+ if(c.id)$('#removeTitle').onclick=()=>costGuard(async()=>{if(!await confirmDialog('Retirar título','Afecta también a todos sus subniveles. Si hay referencias, la rama se archiva; de lo contrario se elimina.','Retirar'))return;const result=await manageTitle(c.id,c.label,c.data.description,'remove');openCostCatalog();toast(result==='archived'?'Rama archivada; históricos conservados':'Rama eliminada');});
 }
 async function previewCatalogImport(file){
  throw new Error('Los títulos se introducen únicamente a mano');
@@ -329,7 +333,7 @@ async function openCostReport(){
 function exportEconomic(report,from,to,cumulative=report){
  if(!isAdmin())throw new Error('Solo el jefe puede exportar costes');
  const hours=[];const totals=new Map();const sum=(id,type,amount)=>{const k=id||'SIN CODIGO';const r=totals.get(k)||{code:id,material:0,labor:0,other:0,budget_material:0,budget_labor:0,budget_other:0};r[type]+=amount;totals.set(k,r);};
- for(const e of report){if(!e.valid||!e.valuation){hours.push({Fecha:e.date,Industrial:companies.find(c=>c.id===e.company_id)?.name||'',Estado:'PENDIENTE: sin valoración vigente',Importe:''});continue;}for(const r of e.valuation.rows){hours.push({Fecha:e.date,Industrial:companies.find(c=>c.id===e.company_id)?.name||'',Equipo:r.team,Codigo:costLabel(r.code_id),Categoria:costLabel(r.category_id),Personas:r.count??'',Horas_persona:r.hours??'',Tarifa:r.rate??'',Importe:r.amount??'',Estado:r.pending|| (r.closed?'Precio cerrado; valorar por certificación':'Valorado')});}}
+ for(const e of report){if(!e.valid||!e.valuation){hours.push({Fecha:e.date,Industrial:companies.find(c=>c.id===e.company_id)?.name||'',Estado:'PENDIENTE: sin valoración vigente',Importe:''});continue;}for(const r of e.valuation.rows){hours.push({Fecha:e.date,Industrial:companies.find(c=>c.id===e.company_id)?.name||'',Equipo:r.team,Codigo:costLabel(r.code_id),Categoria:costLabel(r.category_id,e.company_id),Personas:r.count??'',Horas_persona:r.hours??'',Tarifa:r.rate??'',Importe:r.amount??'',Estado:r.pending|| (r.closed?'Precio cerrado; valorar por certificación':'Valorado')});}}
  for(const e of cumulative)if(e.valid&&e.valuation)for(const r of e.valuation.rows)if(r.amount!==undefined)sum(r.code_id,'labor',r.amount);
  const notes=costNotes.filter(n=>n.work_date<=to);let pendingLines=0;const refs=[];
  for(const n of notes)for(const l of n.lines){if(l.type==='labor'){refs.push({Albaran:n.number,Descripcion:l.description,Importe:lineAmount(l),Nota:'Referencia documental excluida: usar horas o certificación, nunca sumar dos veces'});continue;}if(!l.code_id){pendingLines++;continue;}sum(l.code_id,l.type==='material'?'material':'other',lineAmount(l));}
@@ -351,22 +355,22 @@ async function saveCompanyContract(companyId,mode){
 /* Tarifas privadas desde la propia ficha del industrial. */
 function setupCompanyRates(companyId){
  const host=$('#companyRatesEditor');if(!host||!isAdmin()||!costAvailable)return null;
- const pid=currentProjectId,identity=profile.id,changes=new Map();let adding=false;
- host.innerHTML=`<section class="docs-section"><h3>Precio por hora según categoría</h3><p class="optional">Privado del jefe · €/hora sin IVA. Una tarifa por categoría para todos los periodos. Cambiar el precio no modifica valoraciones ya aprobadas. Dejar vacío no borra una tarifa existente.</p><div id="companyRateRows"></div><button type="button" id="showNewCompanyCategory">+ Añadir categoría</button><div id="newCompanyCategoryFields" class="hidden"><label>Nombre de la nueva categoría<input id="newCompanyCategoryName" maxlength="100" placeholder="Ej.: Soldador"></label><button type="button" id="createCompanyCategory">Crear categoría</button><small>Se crea en esta obra y estará disponible para sus industriales. Después indica el precio/hora y guarda la ficha. Crear la categoría no guarda las demás modificaciones de la ficha.</small></div><p id="companyCategoryMessage" class="optional" role="status"></p></section>`;
- const rows=$('#companyRateRows');
- function renderRows(){rows.innerHTML=costCatalog.filter(c=>c.kind==='category'&&c.active!==false).map(c=>{const rate=singleCompanyRate(costPrivate,companyId,c.id);const value=changes.has(c.id)?changes.get(c.id):rate?.data.price??'';return `<div class="company-rate-row"><label>${esc(c.label)}</label><div><input class="company-rate-price" data-category="${c.id}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(value)}" placeholder="Sin definir" aria-label="Euros por hora de ${esc(c.label)}"><span>€/h</span></div></div>`;}).join('');}
- renderRows();rows.oninput=e=>{if(e.target.matches('.company-rate-price'))changes.set(e.target.dataset.category,e.target.value);};
- $('#showNewCompanyCategory').onclick=()=>{$('#newCompanyCategoryFields').classList.remove('hidden');$('#newCompanyCategoryName').focus();};
+ const pid=currentProjectId,identity=profile.id,changes=new Map();let adding=false,editingCategoryId=null;
+ host.innerHTML=`<section class="docs-section"><h3>Precio por hora según categoría</h3><p class="optional">Privado del jefe · €/hora sin IVA. Una tarifa por categoría para todos los periodos. Cambiar el precio no modifica valoraciones ya aprobadas. Dejar vacío no borra una tarifa existente.</p><div id="companyRateRows"></div><button type="button" id="showNewCompanyCategory">+ Añadir categoría</button><div id="newCompanyCategoryFields" class="hidden"><label>Nombre de la nueva categoría<input id="newCompanyCategoryName" maxlength="100" placeholder="Ej.: Soldador"></label><button type="button" id="createCompanyCategory">Crear categoría</button><small>Se crea solo para este industrial. Después indica el precio/hora y guarda la ficha. Crear la categoría no guarda las demás modificaciones de la ficha.</small></div><p id="companyCategoryMessage" class="optional" role="status"></p></section>`;
+ const rows=$('#companyRateRows');if(!companyId){rows.innerHTML='<p>Guarda primero el industrial y vuelve a editarlo para configurar sus categorías y tarifas.</p>';$('#showNewCompanyCategory').disabled=true;}
+ function renderRows(){rows.innerHTML=industrialCategories(companyId,null,true).map(c=>{const rate=singleCompanyRate(costPrivate,companyId,c.id);const value=changes.has(c.id)?changes.get(c.id):rate?.data.price??'';return `<div class="company-rate-row"><label>${esc(c.label)}${c.active===false?' · archivada':''}</label><div><input class="company-rate-price" ${c.active===false?'disabled':''} data-category="${c.id}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(value)}" placeholder="Sin definir" aria-label="Euros por hora de ${esc(c.label)}"><span>€/h</span></div><div><button type="button" data-edit-category="${c.id}">${c.active===false?'Restaurar / editar':'Editar'}</button>${c.active!==false?`<button type="button" data-remove-category="${c.id}">Eliminar</button>`:''}</div></div>`;}).join('');}
+ if(companyId)renderRows();rows.onclick=e=>costGuard(async()=>{const edit=e.target.closest('[data-edit-category]'),remove=e.target.closest('[data-remove-category]');if(!edit&&!remove)return;const id=(edit||remove).dataset[edit?'editCategory':'removeCategory'];const cat=companyCategories.find(c=>c.company_id===companyId&&c.category_id===id);if(edit){editingCategoryId=id;$('#newCompanyCategoryFields').classList.remove('hidden');$('#newCompanyCategoryName').value=cat.label;$('#createCompanyCategory').textContent='Guardar nombre / restaurar';$('#newCompanyCategoryName').focus();return;}else{if(!await confirmDialog('Retirar categoría','Solo afecta a este industrial. Si está utilizada, se archivará para conservar el histórico.','Retirar'))return;const result=await manageCompanyCategory(companyId,id,cat.label,'remove');changes.delete(id);toast(result==='archived'?'Categoría archivada':'Categoría eliminada');}renderRows();});rows.oninput=e=>{if(e.target.matches('.company-rate-price'))changes.set(e.target.dataset.category,e.target.value);};
+ $('#showNewCompanyCategory').onclick=()=>{editingCategoryId=null;$('#newCompanyCategoryName').value='';$('#createCompanyCategory').textContent='Crear categoría';$('#newCompanyCategoryFields').classList.remove('hidden');$('#newCompanyCategoryName').focus();};
  $('#createCompanyCategory').onclick=()=>costGuard(async()=>{
   if(!isAdmin()||profile.id!==identity||pid!==currentProjectId)throw new Error('Ha cambiado la sesión o la obra. Abre de nuevo la ficha.');
   const name=$('#newCompanyCategoryName').value.trim();if(!name)throw new Error('Indica el nombre de la categoría');
-  if(costCatalog.some(c=>c.kind==='category'&&costNormalize(c.label)===costNormalize(name)))throw new Error('Esta categoría ya existe en la obra');
+  if(industrialCategories(companyId).some(c=>c.id!==editingCategoryId&&costNormalize(c.label)===costNormalize(name)))throw new Error('Esta categoría ya existe para este industrial');
   const button=$('#createCompanyCategory');button.disabled=true;adding=true;
-  try{await costSave('cost_catalog',{kind:'category',label:name,active:true,data:{}});if(profile?.id!==identity||pid!==currentProjectId||!host.isConnected)return;renderRows();$('#newCompanyCategoryName').value='';$('#companyCategoryMessage').textContent='Categoría creada. Indica su precio/hora y guarda la ficha del industrial.';toast('Categoría creada');}
+  try{await manageCompanyCategory(companyId,editingCategoryId,name,'save');if(profile?.id!==identity||pid!==currentProjectId||!host.isConnected)return;renderRows();editingCategoryId=null;$('#createCompanyCategory').textContent='Crear categoría';$('#newCompanyCategoryName').value='';$('#companyCategoryMessage').textContent='Categoría creada. Indica su precio/hora y guarda la ficha del industrial.';toast('Categoría creada');}
   finally{button.disabled=false;adding=false;}
  });
  const updateVisibility=()=>host.classList.toggle('hidden',$('#companyContract').value!=='hours');$('#companyContract').addEventListener('change',updateVisibility);updateVisibility();
- return {read(){if(adding)throw new Error('Espera a que termine de crearse la categoría');if($('#companyContract').value!=='hours')return {start:null,rates:[]};const rates=[];for(const [category_id,v]of changes){if(v==='')continue;const price=costNum(v);if(price<0)throw new Error('Las tarifas no pueden ser negativas');rates.push({category_id,price});}return {start:null,rates};}};
+ return {read(){if(adding)throw new Error('Espera a que termine de crearse la categoría');if($('#companyContract').value!=='hours')return {start:null,rates:[]};const rates=[];for(const [category_id,v]of changes){if(v===''||!industrialCategories(companyId).some(c=>c.id===category_id))continue;const price=costNum(v);if(price<0)throw new Error('Las tarifas no pueden ser negativas');rates.push({category_id,price});}return {start:null,rates};}};
 }
 function singleCompanyRate(rows,companyId,categoryId){return rows.filter(r=>r.kind==='rate'&&r.project_id===currentProjectId&&r.data.company_id===companyId&&r.data.category_id===categoryId).sort((a,b)=>String(b.data.start||'').localeCompare(String(a.data.start||'')))[0];}
 async function saveCompanyContractAndRates(companyId,mode,pricing={start:null,rates:[]}){
@@ -398,13 +402,13 @@ function companyHoursSheets(companyId,from,to,source,rateRows){
     const price=rate&&rate.data.price!==null&&rate.data.price!==''?Number(rate.data.price):NaN;
     const known=valid&&Number.isFinite(price)&&price>=0,amount=known?round(totalHours*price):null;
     const status=!valid?'PENDIENTE: personas/horas inválidas':!known?'PENDIENTE: sin tarifa definida':'Calculado con tarifa única';
-    const row={Fecha:e.work_date,Industrial:name,Equipo:t.name,'Código imputación':costLabel(t.code_id),Categoría:costLabel(l.category_id),Personas:count,'Horas por persona':hours,'Horas totales':totalHours??'','Precio hora EUR':known?price:'','Coste EUR':amount??'',Tareas:t.tasks||''};
+    const row={Fecha:e.work_date,Industrial:name,Equipo:t.name,'Código imputación':costLabel(t.code_id),Categoría:costLabel(l.category_id,companyId),Personas:count,'Horas por persona':hours,'Horas totales':totalHours??'','Precio hora EUR':known?price:'','Coste EUR':amount??'',Tareas:t.tasks||''};
     details.push(row);
-    const key=l.category_id||'SIN CATEGORIA',g=groups.get(key)||{Obra:work,Industrial:name,Categoría:costLabel(l.category_id),'Horas totales':0,'Horas con tarifa':0,'Horas pendientes':0,'Coste conocido EUR':0,'Líneas pendientes':0};
+    const key=l.category_id||'SIN CATEGORIA',g=groups.get(key)||{Obra:work,Industrial:name,Categoría:costLabel(l.category_id,companyId),'Horas totales':0,'Horas con tarifa':0,'Horas pendientes':0,'Coste conocido EUR':0,'Líneas pendientes':0};
     g['Horas totales']=round(g['Horas totales']+(totalHours||0));
     if(known){g['Horas con tarifa']=round(g['Horas con tarifa']+totalHours);g['Coste conocido EUR']=round(g['Coste conocido EUR']+amount);
-     const rk=key+'|'+price,rg=byRate.get(rk)||{Categoría:costLabel(l.category_id),'Precio hora EUR':price,'Horas totales':0,'Coste EUR':0};rg['Horas totales']=round(rg['Horas totales']+totalHours);rg['Coste EUR']=round(rg['Coste EUR']+amount);byRate.set(rk,rg);
-    }else{g['Horas pendientes']=round(g['Horas pendientes']+(totalHours||0));g['Líneas pendientes']++;pending.push({Fecha:e.work_date,Equipo:t.name,Categoría:costLabel(l.category_id),Motivo:status});}
+     const rk=key+'|'+price,rg=byRate.get(rk)||{Categoría:costLabel(l.category_id,companyId),'Precio hora EUR':price,'Horas totales':0,'Coste EUR':0};rg['Horas totales']=round(rg['Horas totales']+totalHours);rg['Coste EUR']=round(rg['Coste EUR']+amount);byRate.set(rk,rg);
+    }else{g['Horas pendientes']=round(g['Horas pendientes']+(totalHours||0));g['Líneas pendientes']++;pending.push({Fecha:e.work_date,Equipo:t.name,Categoría:costLabel(l.category_id,companyId),Motivo:status});}
     groups.set(key,g);
    }
   }
@@ -563,7 +567,7 @@ async function openPendingImputations(){
   $('#pendingCount').textContent=`${new Set(todo.map(r=>r.e.id)).size} partes · ${todo.length} equipos sin imputar`;
   host.innerHTML=todo.length?'':'<p>No hay partes pendientes de imputar en esta selección.</p>';
   todo.forEach(({e,t,i})=>{
-   const leaves=allCodes.filter(c=>c.project_id===e.project_id&&c.active!==false&&!allCodes.some(child=>child.project_id===e.project_id&&child.label.startsWith(c.label+'.'))).sort(titleCompare);
+   const leaves=allCodes.filter(c=>c.project_id===e.project_id&&c.active!==false&&!allCodes.some(child=>child.project_id===e.project_id&&child.active!==false&&child.label.startsWith(c.label+'.'))).sort(titleCompare);
    const card=document.createElement('section');card.className='docs-section';
    card.innerHTML=`<strong>${esc(e.work_date)} · ${esc(companies.find(c=>c.id===e.company_id)?.name||e.company_id)}</strong><p>${esc(projects.find(p=>p.id===e.project_id)?.name||e.project_id)} · ${esc(t.name)}</p><p>${esc(t.tasks||'Sin tareas indicadas')}</p><label>Título de imputación<select class="pending-code"><option value="">Selecciona un título final</option>${leaves.map(c=>`<option value="${c.id}">${esc(c.label)} · ${esc(c.data.description||'')}</option>`).join('')}</select></label><button type="button" class="primary-btn pending-assign" ${leaves.length?'':'disabled'}>Guardar imputación de este equipo</button>${leaves.length?'':'<small>Crea primero títulos finales activos para esta obra en Gestión → Títulos de imputación.</small>'}`;
    const button=card.querySelector('button');button.onclick=()=>costGuard(async()=>{
@@ -578,4 +582,47 @@ async function openPendingImputations(){
   });
  }
  filter.onchange=render;render();
+}
+
+function industrialCategories(companyId,selectedId=null,includeArchived=false){
+ const rows=companyCategories.filter(c=>c.company_id===companyId&&(includeArchived||c.active!==false||c.category_id===selectedId)).map(c=>({id:c.category_id,kind:'category',label:c.label,active:c.active,data:{}}));
+ if(selectedId&&!rows.some(c=>c.id===selectedId)){const old=costCatalog.find(c=>c.id===selectedId);if(old)rows.push({...old,active:false});}return rows;
+}
+function demoCatalogReferenced(db,id){return [...entries,...db.private,...(db.notes||[]),...(db.rateArchive||[]),...db.catalog.filter(c=>c.id!==id)].some(r=>JSON.stringify(r).includes(id));}
+async function manageCompanyCategory(companyId,categoryId,label,action){
+ if(!isAdmin())throw new Error('Solo el jefe puede gestionar categorías');label=String(label||'').trim();
+ if(!label||label.length>100)throw new Error('Nombre obligatorio de hasta 100 caracteres');
+ let result;
+ if(CLOUD){const {data,error}=await supabase.rpc('cost_manage_company_category',{p_company:companyId,p_category:categoryId,p_label:label,p_action:action});if(error)throw error;result=data;}
+ else{
+  const db=costData(),owner=companies.find(c=>c.id===companyId&&c.project_id===currentProjectId);if(!owner)throw new Error('Industrial ajeno a la obra');const list=db.companyCategories||[],row=list.find(c=>c.company_id===companyId&&c.category_id===categoryId);
+  if(categoryId&&!row)throw new Error('Categoría ajena al industrial');
+  if(action==='save'){
+   if(list.some(c=>c.company_id===companyId&&c.active!==false&&c.category_id!==categoryId&&costNormalize(c.label)===costNormalize(label)))throw new Error('Categoría duplicada en este industrial');
+   if(row){row.label=label;row.active=true;}else{const id=costId();db.catalog.push({id,project_id:currentProjectId,kind:'category',label:'Categoría '+id,active:true,data:{company_id:companyId}});list.push({company_id:companyId,project_id:currentProjectId,category_id:id,label,active:true});}result='saved';
+  }else if(action==='remove'&&row){if(demoCatalogReferenced(db,categoryId)){row.active=false;result='archived';}else{db.companyCategories=list.filter(c=>!(c.company_id===companyId&&c.category_id===categoryId));if(!db.companyCategories.some(c=>c.category_id===categoryId))db.catalog=db.catalog.filter(c=>c.id!==categoryId);result='deleted';}}
+  else throw new Error('Acción inválida');
+  localStorage.setItem('urcotex-costs-v1',JSON.stringify(db));
+ }
+ await loadCosts(true);return result;
+}
+async function manageTitle(id,label,description,action){
+ if(!isAdmin())throw new Error('Solo el jefe puede gestionar títulos');let result;
+ if(CLOUD){const {data,error}=await supabase.rpc('cost_manage_title',{p_project:currentProjectId,p_id:id,p_label:label,p_description:description,p_action:action});if(error)throw error;result=data;}
+ else{
+  const db=costData(),old=db.catalog.find(c=>c.id===id&&c.kind==='code'&&c.project_id===currentProjectId);
+  if(id&&!old)throw new Error('Título ajeno a la obra');
+  const branch=old?db.catalog.filter(c=>c.project_id===currentProjectId&&c.kind==='code'&&(c.id===id||c.label.startsWith(old.label+'.'))):[];
+  if(action==='remove'){const used=branch.some(c=>demoCatalogReferenced(db,c.id));if(used){branch.forEach(c=>c.active=false);result='archived';}else{db.catalog=db.catalog.filter(c=>!branch.some(x=>x.id===c.id));result='deleted';}}
+  else if(action==='save'){
+   if(!/^[1-9]\d*(\.[1-9]\d*)*$/.test(label)||!description.trim())throw new Error('Código jerárquico y descripción obligatorios');
+   if(old&&label.startsWith(old.label+'.'))throw new Error('No puedes mover una rama dentro de sí misma');
+   const parent=label.includes('.')?label.slice(0,label.lastIndexOf('.')):null;
+   if(parent&&!db.catalog.some(c=>c.project_id===currentProjectId&&c.kind==='code'&&c.active!==false&&c.label===parent&&!branch.some(x=>x.id===c.id)))throw new Error('Crea primero el título padre');
+   const changes=branch.map(c=>({c,label:label+c.label.slice(old.label.length)}));
+   if(db.catalog.some(c=>c.project_id===currentProjectId&&c.kind==='code'&&!branch.some(x=>x.id===c.id)&&(c.label===label||changes.some(x=>x.label===c.label))))throw new Error('Código duplicado o colisión con otra rama');
+   if(old){changes.forEach(x=>x.c.label=x.label);old.data={...old.data,description};}else db.catalog.push({id:costId(),project_id:currentProjectId,kind:'code',label,active:true,data:{description}});result='saved';
+  }else throw new Error('Acción inválida');localStorage.setItem('urcotex-costs-v1',JSON.stringify(db));
+ }
+ await loadCosts(true);return result;
 }

@@ -429,7 +429,7 @@ function seedDemo() {
   };
 }
 function showApp() {
-  if (typeof costLoadedProject !== 'undefined') { costLoadedProject=''; costPrivate=[];costCatalog=[];costNotes=[];costAvailable=false; }
+  if (typeof costLoadedProject !== 'undefined') { costLoadedProject=''; costPrivate=[];costCatalog=[];companyCategories=[];costNotes=[];costAvailable=false; }
   $('#authScreen').classList.add('hidden');
   $('#appShell').classList.remove('hidden');
   if (!currentProjectId && projects.length) currentProjectId = projects[0].id;
@@ -772,7 +772,7 @@ async function openEntryForm(id = null, date = selectedDate, draft = null) {
     if (event.target.classList.contains('team-workers')) updateTeamTotals();
   });
 
-  $('#entryCompany').addEventListener('change', () => { if(typeof companyMode==='function' && costAvailable){const teams=readTeamsFromForm().map(t=>{if(t.work_kind!=='administration')t.mode=companyMode($('#entryCompany').value);return t;});renderTeamEditors(teams);} });
+  $('#entryCompany').addEventListener('change', () => { if(typeof companyMode==='function' && costAvailable){const teams=readTeamsFromForm().map(t=>{if(t.work_kind!=='administration')t.mode=companyMode($('#entryCompany').value);if(t.labor)t.labor=t.labor.filter(l=>industrialCategories($('#entryCompany').value).some(c=>c.id===l.category_id));return t;});renderTeamEditors(teams);} });
   $('#quickCompany').onclick = () => openCompanyForm(null, true);
   $('#entryForm').onsubmit = async event => {
     event.preventDefault();
@@ -1168,7 +1168,7 @@ function exportExcel(projectId,from,to) {
         Incidencias:team.incidents || '',
         'Código imputación':typeof costLabel === 'function' ? costLabel(team.code_id) : '',
         Modalidad:team.mode || 'Histórico sin modalidad',
-        'Categorías y horas':(team.labor || []).map(l=>`${typeof costLabel === 'function' ? costLabel(l.category_id) : l.category_id}: ${l.count} personas${team.mode==='hours'?` × ${l.hours} h`:''}`).join('; '),
+        'Categorías y horas':(team.labor || []).map(l=>`${typeof costLabel === 'function' ? costLabel(l.category_id,e.company_id) : l.category_id}: ${l.count} personas${team.mode==='hours'?` × ${l.hours} h`:''}`).join('; '),
         'Registrado por':creatorName(e),
         'Fecha de registro':e.created_at ? new Date(e.created_at).toLocaleString('es-ES') : ''
       });
