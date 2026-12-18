@@ -191,6 +191,7 @@ function openModal(content, nested = false) {
 }
 function closeModal(nested = false) {
   const modal = $(nested ? '#submodal' : '#modal');
+  if(modal.querySelector('#entryForm'))stopTaskDictation(true);
   modal.classList.add('hidden'); modal.innerHTML = '';
   if ($('#modal').classList.contains('hidden') && $('#submodal').classList.contains('hidden')) document.body.style.overflow = '';
 }
@@ -531,7 +532,7 @@ function teamEditorTemplate(team, index, total) {
       <div class="quick-workers">${[1,2,3,4,5,6,8,10].map(n => `<button type="button" data-team-workers="${index}" data-value="${n}">${n}</button>`).join('')}</div>
     </div>
     ${typeof costTeamTemplate === 'function' ? costTeamTemplate(team) : ''}
-    <div class="field"><label>${team.work_kind==='administration'?'Descripción del trabajo por administración':'Tareas de este equipo'} *</label><textarea class="team-tasks" required placeholder="Ej.: Montaje de cuadros eléctricos en planta 2.">${esc(team.tasks)}</textarea></div>
+    <div class="field"><label>${team.work_kind==='administration'?'Descripción del trabajo por administración':'Tareas de este equipo'} *</label><textarea class="team-tasks" required placeholder="Ej.: Montaje de cuadros eléctricos en planta 2.">${esc(team.tasks)}</textarea>${taskDictationControls()}</div>
     <div class="field"><label>Incidencias del equipo <span class="optional">(opcional)</span></label><textarea class="team-incidents" style="min-height:72px" placeholder="Retrasos, falta de material, seguridad…">${esc(team.incidents)}</textarea></div>
   </div>`;
 }
@@ -556,6 +557,7 @@ function updateTeamTotals() {
 }
 
 function renderTeamEditors(teams) {
+  stopTaskDictation(true);
   $('#teamsList').innerHTML = teams.map((team, index) => teamEditorTemplate(team, index, teams.length)).join('');
   $$('.team-card').forEach(card => { const count=[...card.querySelectorAll('.labor-count')].reduce((n,i)=>n+Number(i.value||0),0); if(count>0){card.querySelector('.team-workers').value=count;card.querySelector('.team-workers').readOnly=true;} });
   updateTeamTotals();

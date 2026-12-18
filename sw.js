@@ -1,7 +1,7 @@
-const CACHE = 'diario-obra-urcotex-v35-hide-removed-categories';
+const CACHE = 'diario-obra-urcotex-v36-task-dictation';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './config.js', './vendor.js', './vendor-xlsx.js',
-  './vendor-clerk.js', './costs.js', './budgets.js', './manifest.webmanifest', './brand/urcotex-logo.png', './brand/urcotex-logo-white.png',
+  './vendor-clerk.js', './dictation.js', './costs.js', './budgets.js', './manifest.webmanifest', './brand/urcotex-logo.png', './brand/urcotex-logo-white.png',
   './brand/favicon.png', './brand/apple-touch-icon.png', './brand/icon-192.png',
   './brand/icon-512.png', './brand/icon-maskable-512.png'
 ];
